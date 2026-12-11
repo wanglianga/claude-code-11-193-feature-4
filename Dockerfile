@@ -11,6 +11,8 @@ RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm inst
 
 COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
+# 视线预览样本数据（public/sightline/*.json）由 Vite 原样复制到 dist/sightline
+COPY public ./public
 RUN npm run build
 
 FROM nginx:1.27-alpine AS serve

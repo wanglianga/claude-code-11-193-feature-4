@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SeatMap, type SeatMapHandle } from './components/SeatMap';
+import { SightlinePreview } from './components/SightlinePreview';
 import { telemetry } from './telemetry';
+import { installSightlineApi } from './sightline/sightlineTelemetry';
+import type { SightlineSpec } from './model/sightline';
 import {
   AISLE_AFTER_COL,
   WHEELCHAIR,
@@ -26,6 +29,11 @@ export default function App() {
   const [reserved, setReserved] = useState<Set<string>>(() => loadReserved());
   const [message, setMessage] = useState('冷开完成：全场两层 9120 座已就绪。可拖图、点选或用方向键移动。');
   const [tone, setTone] = useState<Tone>('info');
+
+  // 视线预览：open 为面板开关；sightTarget 为当前要画的座位键，
+  // 打开期间与座席图焦点/点选/切楼保持同步（关闭预览不影响任何选座状态）。
+  const [sightOpen, setSightOpen] = useState(false);
+  const [sightTarget, setSightTarget] = useState<string | null>(null);
 
   const mapRef = useRef<SeatMapHandle | null>(null);
   const windowReadoutRef = useRef<HTMLParagraphElement | null>(null);
@@ -53,7 +61,41 @@ export default function App() {
       getSelection: () => [...selectionRef.current],
       getFocus: () => ({ level: levelRef.current, ...focusRef.current }),
     };
+    installSightlineApi();
   }, []);
+
+  // 预览打开期间，焦点因键盘移动 / 排跳转 / 切楼复位而变化时，预览目标跟随；
+  // 鼠标点选座位在 chooseSeat 内即时设置目标，避免等 effect 多一轮。
+  useEffect(() => {
+    if (sightOpen) setSightTarget(seatKey(level, focus.row, focus.col));
+  }, [sightOpen, level, focus]);
+
+  const openSightline = () => {
+    setSightOpen(true);
+    setSightTarget(seatKey(levelRef.current, focusRef.current.row, focusRef.current.col));
+  };
+
+  const closeSightline = () => {
+    // 仅关闭预览面板；座位选择、焦点、预留与消息全部原样保留。
+    setSightOpen(false);
+  };
+
+  /** 预览面板内下拉/上下席选择样本座：跨楼时先切楼层，再把主图定位到该席。 */
+  const pickSightSpec = (spec: SightlineSpec) => {
+    const key = seatKey(spec.level, spec.row, spec.col);
+    setSightTarget(key);
+    setFocus({ row: spec.row, col: spec.col });
+    if (spec.level !== level) {
+      setLevel(spec.level);
+      setSelection([]);
+      setTone('info');
+      setMessage(`已按视线样本切到${spec.floorName}：${spec.label}（${spec.assetId}）。`);
+      // 等切楼的 useLayoutEffect 复位视口后，再把目标席锚到左上区域。
+      window.setTimeout(() => mapRef.current?.jumpTo(spec.row, spec.col, 'button'), 0);
+    } else {
+      mapRef.current?.jumpTo(spec.row, spec.col, 'button');
+    }
+  };
 
   const groups = useMemo(() => deriveGroups(reserved), [reserved]);
 
@@ -77,6 +119,8 @@ export default function App() {
     const lvl = levelRef.current;
     const key = seatKey(lvl, row, col);
     setFocus({ row, col });
+    // 预览开着时，任何座位点选都立即成为视线目标（竞态由预览组件的令牌保证旧图不上画）。
+    if (sightOpen) setSightTarget(key);
 
     if (reservedRef.current.has(key)) {
       setTone('info');
@@ -259,6 +303,18 @@ export default function App() {
             />
             <button id="row-jump-btn" type="button" onClick={jumpToRowInput}>跳到该排</button>
           </span>
+          <button
+            id="sightline-open"
+            type="button"
+            className="sightline-open-btn"
+            data-testid="sightline-open"
+            aria-haspopup="dialog"
+            aria-expanded={sightOpen}
+            aria-label="打开座位视线预览"
+            onClick={openSightline}
+          >
+            视线预览
+          </button>
         </div>
         <div className="legend" aria-label="图例">
           <span className="legend-item"><i className="swatch sw-normal" />普通座</span>
@@ -270,16 +326,25 @@ export default function App() {
         </div>
       </div>
 
-      <SeatMap
-        ref={mapRef}
-        level={level}
-        focus={focus}
-        selection={selection}
-        reserved={reserved}
-        windowReadoutRef={windowReadoutRef}
-        onFocus={setFocus}
-        onSeatSelect={chooseSeat}
-      />
+      <div className={`map-stage${sightOpen ? ' has-preview' : ''}`}>
+        <SeatMap
+          ref={mapRef}
+          level={level}
+          focus={focus}
+          selection={selection}
+          reserved={reserved}
+          windowReadoutRef={windowReadoutRef}
+          onFocus={setFocus}
+          onSeatSelect={chooseSeat}
+        />
+        {sightOpen && (
+          <SightlinePreview
+            targetKey={sightTarget}
+            onClose={closeSightline}
+            onPickSpec={pickSightSpec}
+          />
+        )}
+      </div>
 
       <div className="statusbar">
         <p id="coordinates" aria-label="当前楼层与焦点行列（0 基）">

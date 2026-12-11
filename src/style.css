@@ -520,3 +520,289 @@ button {
   .persist-status { margin-left: 0; }
   #map { width: 100%; height: 380px; }
 }
+
+/* ---------- 座席视线预览 ---------- */
+
+.map-stage {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* 预览关闭时地图保持基线 690×414 布局（验收基线不受影响）；
+   预览打开时地图与 300px 预览坞并排，768×640 下两者首屏同见。 */
+.map-stage.has-preview #map {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.sightline-open-btn {
+  border-color: var(--accent) !important;
+  background: var(--accent) !important;
+  color: #fff !important;
+  font-weight: 700;
+}
+
+.sightline-open-btn:hover {
+  background: #185c4b !important;
+}
+
+.sightline-panel {
+  flex: 0 0 302px;
+  width: 302px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 2px 12px rgba(24, 43, 42, 0.1);
+}
+
+.sightline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sightline-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: 0.5px;
+}
+
+.sightline-close-btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink-soft);
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sightline-close-btn:hover {
+  background: #fdecea;
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.sightline-caption {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sightline-floor-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.tag-balcony {
+  background: #2f6690;
+}
+
+.tag-ground {
+  background: #8a4a33;
+}
+
+.sightline-asset-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  background: #eef3f0;
+  border: 1px solid #d5e0db;
+  border-radius: 4px;
+  padding: 0 5px;
+  color: var(--ink-soft);
+}
+
+.sightline-broken-flag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--error);
+  border: 1px solid #f3c2be;
+  background: #fdecea;
+  border-radius: 999px;
+  padding: 0 8px;
+}
+
+.sightline-canvas-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 700 / 315;
+  border: 1px solid #546966;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #eef3ee;
+}
+
+.sightline-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sightline-canvas[hidden] {
+  display: none;
+}
+
+.sightline-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  background:
+    repeating-linear-gradient(45deg, rgba(82, 109, 102, 0.05) 0 10px, transparent 10px 20px),
+    #eef3ee;
+}
+
+.sightline-placeholder.is-error {
+  background: #fdecea;
+  color: var(--error);
+  font-weight: 700;
+}
+
+.sightline-placeholder.is-no-data {
+  background: #f4f1e8;
+  color: #6b5d3f;
+}
+
+.sightline-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid rgba(31, 111, 91, 0.25);
+  border-top-color: var(--accent);
+  animation: sightline-spin 0.7s linear infinite;
+}
+
+@keyframes sightline-spin {
+  to { transform: rotate(360deg); }
+}
+
+.sightline-status {
+  display: block;
+  min-height: 34px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #eef3f0;
+  border: 1px solid #d5e0db;
+  color: var(--ink);
+}
+
+.sightline-status.is-ready {
+  background: #e6f4ee;
+  border-color: #bfe0d2;
+  color: #14543f;
+}
+
+.sightline-status.is-error {
+  background: #fdecea;
+  border-color: #f3c2be;
+  color: var(--error);
+  font-weight: 700;
+}
+
+.sightline-status.is-no-data {
+  background: #f7f3e7;
+  border-color: #e3d9bd;
+  color: #6b5d3f;
+}
+
+.sightline-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sightline-step-btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sightline-step-btn:hover:not(:disabled) {
+  background: #e7f0ec;
+}
+
+.sightline-step-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sightline-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  flex: 1 1 auto;
+  min-width: 150px;
+}
+
+.sightline-select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.sightline-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #74857d;
+}
+
+/* 窄视口（含小窗高度/宽度）：预览坞改为图下全宽，画布按原始比例放大。 */
+@media (max-width: 720px) {
+  .map-stage.has-preview {
+    flex-direction: column;
+  }
+
+  .map-stage.has-preview #map {
+    flex: none;
+    width: 100%;
+  }
+
+  .sightline-panel {
+    flex: none;
+    width: 100%;
+  }
+}

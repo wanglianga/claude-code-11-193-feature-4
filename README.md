@@ -2,6 +2,8 @@
 
 React 19 + TypeScript + Vite 交付的剧院座席核对 / 本地预留平板工作台。两层共 **9120** 座（楼下、楼上各 38 排 × 120 座），支持拖图平移、点选连座、键盘逐座移动、跳到指定排、跨层切换、跨过道拒绝、轮椅位与登记陪同位成对预留/退回、普通连座整组确认/退回，以及关页重开后的归属恢复（浏览器 `localStorage`，纯本地、无后端、无登录）。
 
+本轮在入座席台新增**座位视线预览**：以复现附件 `public/sightline/` 的合成场馆几何与逐席视点图件为样本，在预览面板用 Canvas 按样本同一透视口径画出舞台 mesh 与前方挡板的**实际遮挡**，并用“楼层 + 排号 + 座号 + 资产 ID”标明所见；样本覆盖楼上第 7 排第 5–12 号（`B-07-05…B-07-12`，`B=Balcony 楼上`）与楼下第 7 排第 5 号（`G-07-05`，`G=Ground 楼下`），其中 `B-07-12` 为截断的损坏图件。预览具备严格的换座竞态令牌（旧图晚到一律丢弃，绝不留在新座上）、损坏分支明示“预览不可用”且保留座位选择、关闭预览后原选座操作完全不受影响。
+
 本仓库在复现附件（`/task-input/fixture.zip` 中的基线工程）的 DOM 契约上重写了渲染与交互层，修复了基线“拖到看台边缘顿住”和“切楼后点到上一层同号座”两个问题，并满足题目给出的 768×640 Chromium + 4 倍 CPU 降速验收预算。
 
 ---
@@ -18,12 +20,21 @@ npm run dev        # Vite dev server，固定 http://127.0.0.1:8765
 ### 方式 B：构建 + 静态托管（验收 / 交付的标准方式）
 
 ```bash
-npm run build                 # 产物在 dist/（base ./，可放任意静态路径/子目录）
+npm run build                 # 产物在 dist/（base ./，可放任意静态路径/子目录；public/ 下视线样本复制到 dist/sightline/）
 npm run preview               # 等价于 vite preview --host 127.0.0.1 --port 8765
 # 或使用题目附件 README 中的方式：
 python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
 # 或仓库自带的零依赖静态服务器：
 node tests/serve-dist.cjs 8765
+```
+
+验收脚本（基线座席台 34 项 + 视线预览 26 项）：
+
+```bash
+npm run acceptance              # 基线：拖图/连座/切楼/预留/重开（自动托管 dist）
+npm run acceptance:sightline   # 视线：两轮节流协议、到画时间/收量、挡板/跨楼/破损/竞态
+# 对接已运行的交付（含 Docker / npm run preview）：
+BASE_URL=http://127.0.0.1:8765 npm run acceptance:sightline
 ```
 
 打开 <http://127.0.0.1:8765/> 即可使用。`dist/` 为纯静态文件，也可直接托管到任意静态主机 / 对象存储 / Nginx。
@@ -72,6 +83,11 @@ docker compose down
 - **键盘**：先聚焦座席图（`#map` 有 `tabindex="0"`）。`←/→/↑/↓` 逐座移动（出视口时最小滚动跟随），`Home/End` 到本行首/末座，`PageUp/PageDown` 按视口行数翻排，`Enter/Space` 选择焦点座；焦点座有深色描边 + 黄色光晕，且 `document.activeElement` 与 `[data-focused]`/`.focused` 同步落点。
 - **跳转按钮**（沿用附件 ID）：`#ground` 楼下、`#balcony` 楼上（切楼后画面与焦点原子复位到该层首排，杜绝串层命中）、`#centre` 到过道左侧末座、`#wheel` 到轮椅位、`#last` 跳到末排末座；`#row-jump` 输入 1–38 排号 + `#row-jump-btn`（或输入框内回车）跳到指定排并保持当前座号。
 - **确认/退回**：`#reserve` 确认整组预留；`#release` 退回当前高亮所在整组；`#clear-selection` 清空未确认选择；`#result` 为 `role="status"` 消息条；`#picked` 实时列出选中键。
+- **座位视线预览（本轮新增）**：点工具条绿色 **`#sightline-open`「视线预览」** 打开右侧预览坞，面板按当前焦点/所选座位加载样本逐席图件；预览开着时，**直接点座席图上的任意相邻座位即换看该座**（也可用面板内 `#sightline-seat` 样本座下拉、`#sightline-prev/#sightline-next` 逐席切换）。题注用楼层色标 + `第R排 第N号` + 资产 ID 标明所见，画布左上角同时绘制样本座号；`#sightline-status` 实时给出加载/到画/不可用状态。点 `#sightline-close` 或再次操作不影响任何选座/预留。
+  - 样本映射：`B-07-05…B-07-12` = **楼上**（level=1）第 7 排第 5–12 号（`B=Balcony`；`B-07-05` 即楼上轮椅 W 位），`G-07-05` = **楼下**（level=0）第 7 排第 5 号（`G=Ground`）；同号跨楼一对的视点不同，挡板投影位置与遮挡结果不同（实测 B 帧挡板可见矩形 `{x:160,y:192,w:140,h:56}`，G 帧 `{x:330,y:224,w:140,h:24}`，均在 700×315 画布、舞台裁剪 `(45,82,610,166)` 内）。
+  - 竞态安全：每次换座使用单调请求令牌 + `AbortController`，响应在解析后/绘制前多次校验令牌，过期旧图只记 `discarded` 事件、绝不上画；发起新请求的同一布局帧立即清空隐藏旧画布。
+  - 破损分支：`B-07-12.json` 是 8 字节截断 JSON，加载后进入 `data-state="error"`，`#sightline-status` 明示“预览不可用”及原因，画布隐藏；App 的座位选择与焦点原样保留（验收断言 `1:6:11` 仍 `aria-pressed`、`#picked` 含键），改点健康邻座立即恢复。
+  - 无样本座位（样本只覆盖上述 9 个图件）显示“暂无样本视线图件”占位，不会拿别的座位旧图顶替。
 
 ---
 
@@ -125,6 +141,52 @@ BASE_URL=http://127.0.0.1:8765 npm run acceptance
 6. 点 `楼上` → `跳到末排`，确认 `#coordinates` 为 `1 · 37 · 119` 且末排末座可点；立即点 `楼下`，画面回到首排首座。
 7. 预留若干座位后关闭标签页，用同一浏览器资料重开：棕色标志与分组记录仍在；切到另一层核对同号座位归属正确。
 
+### 4.3 座位视线预览验收（本轮新增，本机实际执行 26/26 通过）
+
+```bash
+npm run build
+npm run acceptance:sightline        # 自动在随机端口托管 dist；也可用 BASE_URL 对接已运行交付
+```
+
+`tests/acceptance-sightline.cjs` 用项目内 Playwright 1.65.1 + Chromium 159（缓存 `chromium-1255`），固定 **768×640 视口**，通过 CDP 施加 **下载 1024 KiB/s（题面 1 MB/s）、往返延迟 100ms** 的网络节流与 4× CPU 降速、禁用缓存，两个全新临时浏览器资料各做一轮冷开。产物：`tests/results/sightline-report.{json,md}`、截图 `shot-sightline-r1-ready.png`、`shot-sightline-r2-six.png`、`shot-sightline-r2-cross-g.png`、`shot-sightline-broken.png`、`shot-sightline-race.png`；人读报告同步到 [`docs/sightline-acceptance-report.md`](docs/sightline-acceptance-report.md)。功能开发期与最终 `dist`（含 testid 钩子）上**连续三次完整运行均 26/26 通过、退出码 0**；下表取其中一次典型运行（各次运行的到画时间随宿主负载波动，三次中健康座“点击→正确画面”最大约 411ms，全部 ≤750ms；R1 打开→关闭窗口的 CDP 实流量三次均为 64,644 B）。表中时间为 Node 侧“点击→轮询到正确资产上画”墙钟，收量含 CDP 线字节。
+
+**第一轮 A（单次退出 + 180 KiB 预算）**：冷开 → 切楼上 → 指定排 7 → 点第 7 排第 5 号（键 `1:6:4`，资产 `B-07-05`）→ 打开预览 → 到画 → 关闭。
+
+| 指标 | 实测（第二次运行） | 预算 | 结论 |
+| --- | --- | --- | --- |
+| 打开→正确首帧 | 289ms（页内绘制 213ms）；三次运行区间 289–383ms / 绘制 213–271ms（最终构建一次 336ms/230ms） | 仅记录 | — |
+| 该逐席图响应体 / CDP 实收 | 64,417 B（62.9 KiB）/ **64,644 B（63.1 KiB）** | 打开→关闭窗口 ≤ 184,320 B（180 KiB） | ✅ |
+| 打开前视线请求数 | 0（导航/点座不触发图件加载） | — | ✅ |
+| 挡板位置核验 | 画布像素与样本参考渲染 **diff=0**；挡板可见矩形 `{x:160,y:192,w:140,h:56}`、深棕像素 7261、质心 (230,220)，与投影公式一致 | x≈160,y≈192 | ✅ |
+| 关闭后状态/选择 | 面板卸载、`sightlineState().open=false`；`#picked="1:6:4、1:6:5"`（轮椅对）仍在、两键 `aria-pressed=true` | 选择保留 | ✅ |
+| 关后继续选座 | 点 `1:6:9` 正常入组，面板不重开、新增视线请求 0 | 原操作可用 | ✅ |
+| 页面脚本错误 | 0 | 0 | ✅ |
+
+**第二轮 B（连续换看 + 750ms + 跨楼 + 破损 + 竞态）**：冷开先看同一座 `B-07-05`（打开→到画 299ms），再在同排连续换看所给六席 `B-07-06…B-07-11`（键 `1:6:5…1:6:10`），随后跨楼到同号 `G-07-05`（楼下 7 排 5 号，键 `0:6:4`）并跨楼返回 `B-07-05`，再验破损件与竞态。
+
+| 选中步骤 | 资产 | 点击→到画 | 页内绘制 | CDP 线字节 | ≤750ms | 像素=样本参考 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 初始同一座（打开） | B-07-05 | 299ms | 213ms | 64,644 B | ✅ | diff=0 |
+| 同排六席 1/6（第6号） | B-07-06 | 229ms | 186ms | 64,647 B | ✅ | diff=0 |
+| 2/6（第7号） | B-07-07 | 233ms | 191ms | 64,647 B | ✅ | diff=0 |
+| 3/6（第8号） | B-07-08 | 230ms | 190ms | 64,647 B | ✅ | diff=0 |
+| 4/6（第9号） | B-07-09 | 249ms | 201ms | 64,647 B | ✅ | diff=0 |
+| 5/6（第10号） | B-07-10 | 266ms | 214ms | 64,645 B | ✅ | diff=0 |
+| 6/6（第11号） | B-07-11 | 268ms | 205ms | 64,647 B | ✅ | diff=0 |
+| 跨楼同号（楼下） | G-07-05 | 250ms | 198ms | 64,647 B | ✅ | diff=0；挡板 `{330,224,140,24}`、质心 (400,236) |
+| 跨楼返回（楼上） | B-07-05 | 228ms | 188ms | 64,644 B | ✅ | diff=0；挡板回到 `{160,192,140,56}` |
+| 破损后改看邻座 | B-07-11 | 232ms | 193ms | 64,647 B | ✅ | diff=0（恢复） |
+
+专项查验：
+
+- **挡板位置**：每帧都在页面内用样本同一投影公式（`scale=300/(z-eyeZ)`、`350+(x-eyeX)*scale`、`140+(y-eyeY)*scale`）复算，并把当前 Canvas `getImageData` 与同口径离屏参考渲染逐像素比对，全部 `diff=0`；深棕（`#493520`）像素落在期望可见矩形内。
+- **跨楼错图**：`B-07-05`（楼上）与 `G-07-05`（楼下）同排同号但视点 `[0,0,0]` 与 `[-1.7,-0.32,0]` 不同，挡板投影矩形 x 相差 170px、可见高度 56 vs 24；任一楼层帧与对楼参考渲染的像素差异均为 **25,984** 像素，切换后 `data-shown-seat` 与挡板质心都跟随当前楼，无跨楼串图。
+- **破损分支**：点 `1:6:11` 拉取截断的 `B-07-12.json`，171ms 内面板进入 `data-state="error"`，`#sightline-status` 明示“预览不可用：B-07-12 图件损坏或无法读取（JSON 解析失败：Unexpected end of JSON input）”；`#picked="1:6:11"`、该座 `aria-pressed=true`、`getFocus()={level:1,row:6,col:11}` 均保留；随后点 `1:6:10` 232ms 恢复正确画面。
+- **换座竞态**：用 `page.route` 把旧 `B-07-05` 响应延迟 900ms，先点 `1:6:4` 再隔 40ms 点 `1:6:5`（B-07-06）；最终 `shownAsset=B-07-06`、像素匹配，遥测事件中旧 `B-07-05` 记为 `discarded`、新座 `ready`。另有 20ms 间隔连发三席（B-07-07/08/09）的重叠请求测试，最终画面固定为最后一座 B-07-09。
+- **回归**：加入视线功能后重跑基线 `npm run acceptance`，仍 **34/34 全部通过（退出码 0）**，冷开穷尽命中 493/493、两轮拖动 p95 与切楼预算、预留/重开归属等均不受影响（预览默认关闭，关闭时不挂载面板、不发任何视线请求）。
+
+手动验证路径：`npm run build && node tests/serve-dist.cjs 8765` 后用 768×640 Chromium 打开 <http://127.0.0.1:8765/>；点「楼上」→ 指定排输入 7 回车 → 点第 7 排第 5 号（W）→ 点绿色「视线预览」，应看到楼上 B-07-05 的遮挡图；依次点同排 6–12 号观察换图（12 号为损坏提示）；点「楼下」→ 排 7 → 第 5 号应看到位置不同的 G-07-05；关闭预览后继续点座/预留一切照旧。样本自带的独立参考页仍可经 `/sightline/index.html`（在支持目录索引的静态服务器下）打开对照。
+
 ---
 
 ## 5. 对外验收脚本对接契约
@@ -137,6 +199,8 @@ BASE_URL=http://127.0.0.1:8765 npm run acceptance
 - 读数：`#coordinates` 文本 `level · focusRow · focusCol`（0 基）；`#window` 为视口滚动格数；`#picked` 为选中键 `、` 连接；`#result` 为消息。
 - 存储：`localStorage['theatre-reserved']` = 座位键 JSON 数组（与基线同键同格式）。
 - 页面还暴露 `window.__SEAT_DESK__`（`telemetry.stats` 实时渲染/完整入窗/额外准备计数、`telemetry.geometry` 几何函数与常量、`getReserved/getSelection/getFocus`），供验收脚本读取，不影响业务。
+- 视线预览契约（本轮新增）：工具条 `#sightline-open`（`aria-expanded`）打开面板；面板 `#sightline-panel[data-state="closed|loading|ready|error|no-data"][data-target-key][data-shown-seat]`，内含 `#sightline-close`、`#sightline-caption`（楼层/排/号/资产 ID）、`#sightline-canvas`（700×315 后备像素，ready 时才取消 `hidden`，带 `data-shown-seat`）、`#sightline-status`（`role="status"`，损坏文案含“预览不可用”）、`#sightline-seat` 样本座下拉与 `#sightline-prev/#sightline-next`。
+- 视线遥测钩子：`window.__SIGHTLINE__` 提供 `state`（`{open,phase,key,assetId,shownAsset,begin,finish,seat,lastError}`）、`events[]`（每次请求的 `seq/key/assetId/outcome(ready|error|no-data|discarded)/requestedAt/settledAt/drawMs/bodyBytes/transferSize/error`）、`reset()`、`getLastView()`、`getLastProjectedBarriers()`、`open()/close()`；并保留与样本参考页同名的 `window.sightlineState()` → `{open,shown,finish,begin,seat}`。图件静态路径为 `sightline/<资产ID>.json`（`public/sightline/` 原样进 `dist` 与 Docker 镜像）。
 
 性能实现要点：
 
@@ -161,16 +225,24 @@ BASE_URL=http://127.0.0.1:8765 npm run acceptance
 ├── .npmrc                  # npmmirror 源
 ├── src
 │   ├── main.tsx
-│   ├── App.tsx            # 状态、规则接线、 desk UI、持久化、__SEAT_DESK__
-│   ├── style.css          # 紧凑 768×640 布局与全部状态标志样式
+│   ├── App.tsx            # 状态、规则接线、 desk UI、持久化、__SEAT_DESK__、视线预览开关/目标
+│   ├── style.css          # 紧凑 768×640 布局、全部状态标志样式、视线预览坞样式
 │   ├── telemetry.ts       # 验收遥测（实时计数/跳转记录/几何常量）
 │   ├── model/theatre.ts   # 9120 座模型、过道/连座/轮椅对/分组/存储纯函数
-│   └── components/SeatMap.tsx  # 虚拟窗口、拖拽、键盘、焦点、命中
+│   ├── model/sightline.ts # 座位键↔样本资产映射（B=楼上/G=楼下 第7排）、图件 URL、类型
+│   ├── sightline/
+│   │   ├── renderSightline.ts      # 忠实移植样本 app.js 的挡板透视投影与 Canvas 绘制
+│   │   └── sightlineTelemetry.ts   # __SIGHTLINE__ / sightlineState 钩子与逐请求记录
+│   └── components/
+│       ├── SeatMap.tsx           # 虚拟窗口、拖拽、键盘、焦点、命中
+│       └── SightlinePreview.tsx   # 预览面板：令牌竞态、Abort、损坏分支、题注/控件
+├── public/sightline/      # 复现附件样本：B-07-05…12、G-07-05 逐席图件 + B-07 聚合包 + 参考页
 ├── tests
-│   ├── acceptance.cjs      # 题目协议的 Playwright 验收（34 项检查 + 指标报告）
+│   ├── acceptance.cjs           # 基线题目协议的 Playwright 验收（34 项检查 + 指标报告）
+│   ├── acceptance-sightline.cjs # 视线两轮协议（26 项检查 + 到画/收量/挡板/跨楼/破损/竞态报告）
 │   ├── serve-dist.cjs      # 零依赖 dist 静态服务器
 │   └── results/            # 运行产物（报告 JSON/MD、截图；已 gitignore）
-└── docs/acceptance-report.md  # 最近一次 34/34 验收的人读报告
+└── docs/acceptance-report.md / sightline-acceptance-report.md  # 最近两次实跑的人读报告
 ```
 
 ## 7. 运行环境
